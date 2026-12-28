@@ -90,3 +90,30 @@ the international Agnes endpoint for inspection and duplicate comparison.
 These calls may consume quota. Fallback responses do not count as success.
 Run `node --env-file=server/.env.development server/src/index.js` for this
 profile instead of running the demo server on the same port.
+
+### Warranty photo replay checks
+
+A warranty check-in must use a new photo. The API returns HTTP 422 for a
+match against a report, contractor before/after photo, or an earlier warranty
+capture, including a failed inspection on another job. Successful retries of
+a completed check-in still return the existing receipt without a new payout.
+
+The server keeps private SHA-256 digests and 32 by 24 grayscale grids in
+evidence_fingerprints. It compares the upper 75% of each image to exclude
+the camera watermark. An RMS brightness difference at or below 4 on a
+0-255 scale is treated as a near-copy. The same test runs under the workflow
+lock before escrow authorization. It does not establish that a photo is
+authentic. Cropping or significant edits may evade matching, and nearly
+identical viewpoints may require another capture.
+
+On startup the schema migration creates the table. The application database
+role must be able to read and write the private table with RLS enabled.
+The first proof or warranty submission indexes older raster evidence in
+batches of eight. This can take time on large installations and requires
+read access to any referenced storage objects. Replaced evidence remains
+in the fingerprint history. Seeded SVG placeholders are excluded.
+
+Run the regression checks with:
+    node --test server/src/evidence.test.js server/src/evidenceReplay.test.js
+    node server/src/verifyApiFlow.js
+    node server/src/verifyApiFlow.js --mock-bucket

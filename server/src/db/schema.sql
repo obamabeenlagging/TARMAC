@@ -225,5 +225,20 @@ CREATE UNIQUE INDEX IF NOT EXISTS milestones_razorpay_order_idx ON milestones (r
 ALTER TABLE reports ADD COLUMN IF NOT EXISTS image_sha256 text;
 ALTER TABLE reports ADD COLUMN IF NOT EXISTS visual_hash text;
 ALTER TABLE reports ADD COLUMN IF NOT EXISTS evidence_check jsonb;
+-- Private, append-only application history, including superseded captures.
+CREATE TABLE IF NOT EXISTS evidence_fingerprints (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  source_id uuid NOT NULL,
+  slot text NOT NULL CHECK (slot IN ('report','before','after','warranty')),
+  sha256 text NOT NULL,
+  luminance text NOT NULL,
+  brightness smallint NOT NULL CHECK (brightness BETWEEN 0 AND 255)
+);
+CREATE INDEX IF NOT EXISTS evidence_source_idx ON evidence_fingerprints (source_id, slot);
+CREATE INDEX IF NOT EXISTS evidence_brightness_idx ON evidence_fingerprints (brightness);
+CREATE INDEX IF NOT EXISTS evidence_sha_idx ON evidence_fingerprints (sha256);
+ALTER TABLE evidence_fingerprints ENABLE ROW LEVEL SECURITY;
+
 CREATE INDEX IF NOT EXISTS reports_sha_idx ON reports (image_sha256);
 ALTER TABLE tenders ADD COLUMN IF NOT EXISTS approval_history jsonb;

@@ -27,7 +27,7 @@ export async function openMemoryStore({ file, clock }) {
     try {
       data = JSON.parse(await readFile(file, 'utf8'));
       for (const table of Object.keys(ledger)) {
-        if (table === 'dig_once_zones' && data[table] === undefined) data[table] = {};
+        if (['dig_once_zones','evidence_fingerprints'].includes(table) && data[table] === undefined) data[table] = {};
         if (!data[table] || typeof data[table] !== 'object' || Array.isArray(data[table])) {
           throw new Error('Invalid mock ledger table: ' + table);
         }
@@ -126,6 +126,29 @@ function memoryTransaction(data, now) {
       if (!row) return null;
       const fields = fieldsFor(table);
       return write(table, { ...Object.fromEntries(Object.keys(fields).map((name) => [name, row[name] ?? null])), ...patch });
+    },
+    async evidenceCandidates(sha, mean, tolerance) {
+      return Object.values(data.evidence_fingerprints)
+        .filter(row => row.sha256 === sha || Math.abs(row.brightness - mean) <= tolerance);
+    },
+    async unindexedEvidence() {
+      const known = new Set(Object.values(data.evidence_fingerprints).map(r => r.source_id + r.slot));
+      const batch = [];
+      for (const [table, fields] of [
+        ['reports', { report: 'image_data_url' }],
+        ['milestones', { before: 'before_image_url', after: 'after_image_url', warranty: 'day50_citizen_photo' }],
+      ]) {
+        for (const row of Object.values(data[table])) {
+          for (const [slot, field] of Object.entries(fields)) {
+            const ref = row[field];
+            if (/^(sb:|data:image\/(jpeg|png|webp);)/.test(ref) && !known.has(row.id + slot)) {
+              batch.push({ source_id: row.id, slot, ref });
+              if (batch.length === 8) return batch;
+            }
+          }
+        }
+      }
+      return batch;
     },
     async clusterPhotoSummaries() {
       const summaries = new Map();

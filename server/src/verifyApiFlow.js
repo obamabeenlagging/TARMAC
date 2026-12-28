@@ -16,7 +16,16 @@ import { createVerificationService } from './services/verificationService.js';
 
 const testPhotos = await Promise.all(['citizen-street-camera.jpg', 'citizen-warranty-camera.jpg', 'bengaluru-aerial.jpg']
   .map((name) => readFile(new URL('../../client/public/images/' + name, import.meta.url))));
-const warrantyPhoto = jpeg.encode(jpeg.decode(testPhotos[1]), 78).data;
+// Independent synthetic frames for offline endpoint tests only.
+function testSurface(damaged) {
+  const width = 320, height = 240, data = Buffer.alloc(width * height * 4, 255);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const value = damaged && x > 120 && x < 180 && y > 120 && y < 180 ? 20 : 95 + Math.floor(x / 5);
+    data.fill(value, (y * width + x) * 4, (y * width + x) * 4 + 3);
+  }
+  return jpeg.encode({ width, height, data }, 85).data;
+}
+const warrantyPhoto = testSurface(false);
 const useMock = !process.argv.includes('--postgres');
 const testClock = new Date();
 const clock = () => new Date(testClock);
@@ -216,6 +225,31 @@ async function run(url, events, otherEvents) {
   assert.equal(Date.parse(completion.warranty.warranty_ends_at) - Date.parse(completion.warranty.started_at), 60 * 86400000);
   await post(tenderPath + '/warranty-checkin', citizen.token, capture(4, reportPoint), 409);
   assert.equal((await post('/demo/time-warp', engineer.token, { action: 'jump_day_50', tenderId })).milestone.day50_ready, true);
+
+  const checkIn = tenderPath + '/warranty-checkin';
+  const withPhoto = bytes => ({ ...capture(4, reportPoint), image_data_url: 'data:image/jpeg;base64,' + bytes.toString('base64') });
+  const expectReplay = async bytes => {
+    const error = await post(checkIn, citizen.token, withPhoto(bytes), 422);
+    assert.match(error.error, /matches earlier evidence/);
+  };
+  const objectCount = objects.size;
+  for (const original of testPhotos.slice(0,2)) {
+    await expectReplay(original);
+    await expectReplay(jpeg.encode(jpeg.decode(original), 45).data);
+  }
+  assert.equal(objects.size, objectCount);
+  const damaged = testSurface(true);
+  const held = await post(checkIn, citizen.token, withPhoto(damaged));
+  assert.equal(held.released, false);
+  assert.equal(held.milestone.status, 'locked');
+  await expectReplay(damaged);
+  await expectReplay(jpeg.encode(jpeg.decode(damaged), 78).data);
+  const stillHeld = await request('/audit/' + clusterId, { token: engineer.token });
+  const warrantyStage = stillHeld.tenders[0].milestones.find(m => m.stage === 'warranty_20');
+  assert.equal(warrantyStage.status, 'locked');
+  assert.equal(warrantyStage.released_at, null);
+  assert.equal(warrantyStage.day50_verified, false);
+  console.log('PASS replay rejection, unchanged escrow and retained warranty hold');
 
   // The isolated fixture represents one earlier verified job to exercise the second-job promotion.
   await store.update('users', starter.user.id, { completed_jobs_count: 1 });

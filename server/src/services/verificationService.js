@@ -1,3 +1,4 @@
+import { fingerprint } from './evidenceReplay.js';
 import { inspectionImage, inspectionMessages } from './roadInspection.js';
 import { visionJson } from './agnesVision.js';
 import { visualHash } from './deduplicationService.js';
@@ -116,16 +117,18 @@ export function createVerificationService({
       };
     },
 
-    async verifyWarranty(input, site) {
+    async verifyWarranty(input, site, checkFresh) {
       const capture = await validateCapture(input, clock(), 'warranty', { maxAge: liveAge, site, allowDemo: demoMode });
+      const checked = publicCapture(capture);
+      if (checkFresh) await checkFresh(checked.fingerprint);
       const verification = await inspect('warranty', [capture]);
-      return { capture: publicCapture(capture), verification: { ...verification, bg_match_confidence: null, fraud_alert: null } };
+      return { capture: checked, verification: { ...verification, bg_match_confidence: null, fraud_alert: null } };
     },
   };
 }
 
-function publicCapture({ image: _image, ...capture }) {
-  return capture;
+function publicCapture({ image, ...capture }) {
+  return { ...capture, fingerprint: fingerprint(image) };
 }
 
 async function validateCapture(input, now, label, { maxAge = Infinity, site, allowDemo } = {}) {

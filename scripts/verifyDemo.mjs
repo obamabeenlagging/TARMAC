@@ -223,9 +223,21 @@ try {
   await citizen.send('Browser.grantPermissions', { origin, permissions: ['geolocation', 'videoCapture'] });
   await citizen.send('Page.addScriptToEvaluateOnNewDocument', { source: `if (location.origin === ${JSON.stringify(origin)}) {
     navigator.mediaDevices.getUserMedia = async () => {
-      const image = new Image();
-      image.src = '/images/' + window.qaPhoto;
-      await image.decode();
+      // Independent synthetic frame for the offline warranty success path.
+      const image = window.qaPhoto === 'fresh-surface' ? document.createElement('canvas') : new Image();
+      if (window.qaPhoto === 'fresh-surface') {
+        image.width = 960;
+        image.height = 720;
+        const ctx = image.getContext('2d');
+        const gradient = ctx.createLinearGradient(0, 0, 960, 0);
+        gradient.addColorStop(0, '#606060');
+        gradient.addColorStop(1, '#a0a0a0');
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, 960, 720);
+      } else {
+        image.src = '/images/' + window.qaPhoto;
+        await image.decode();
+      }
       const canvas = document.createElement('canvas');
       canvas.width = image.width;
       canvas.height = image.height;
@@ -468,7 +480,7 @@ try {
   await citizen.navigate('/citizen#citizen-warranty');
   await citizen.press('Continue with Demo Account');
   const audit = cardWith(clustered.road_name, selector('#citizen-warranty'));
-  await photograph(citizen, 'citizen-warranty-camera.jpg', held, audit, 'Submit warranty photo', '20% Warranty Payout Released');
+  await photograph(citizen, 'fresh-surface', held, audit, 'Submit warranty photo', '20% Warranty Payout Released');
   await citizen.has('increased to 94/100');
   await hasFrame('ESCROW_RELEASED', ({tender_id,stage}) => tender_id === tender.id && stage === 'warranty_20');
   const completed = await json('/clusters/' + original.id);

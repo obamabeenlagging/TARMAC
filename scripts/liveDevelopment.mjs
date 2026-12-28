@@ -21,7 +21,7 @@ const id = 'ac100000-0000-4000-8000-000000000091';
 const image = name => readFile(new URL('../client/public/images/' + name + '.jpg', import.meta.url));
 const before = await image('citizen-street-camera');
 const after = await image('citizen-warranty-camera');
-// Re-encode the warranty fixture to exercise a separate object, as in verifyApiFlow.
+// The old fixture is now a negative test. Never use it to claim a fresh inspection.
 const warranty = jpeg.encode(jpeg.decode(after), 78).data;
 const data = bytes => 'data:image/jpeg;base64,' + bytes.toString('base64');
 const capture = (bytes, age = 1) => ({
@@ -29,7 +29,7 @@ const capture = (bytes, age = 1) => ({
   image_data_url: data(bytes), camera_locked: true, simulated: true,
 });
 let api;
-try {
+workflow: try {
   await seedStore(store);
   api = await createApiServer({
     store, storage, demoMode: true, seedDemoData: false, jwtSecret: randomBytes(48).toString('hex'),
@@ -113,12 +113,15 @@ try {
     console.log('PASS completion approval');
   }
   const priorWarranty = tender.milestones.find(m => m.stage === 'warranty_20');
-  if (tender.status !== 'completed' && !priorWarranty?.day50_citizen_photo) {
+  if (tender.status !== 'completed') {
     await request('/demo/time-warp',govt,{action:'jump_day_50',tenderId:tender.id});
-    const final = await request(path+'/warranty-checkin',citizen,{capture:capture(warranty)});
-    console.log('Warranty',final.verification?.verification_source,final.tender.status);
-    assert.equal(final.verification.verification_source,'agnes-vision');
-    assert.equal(final.tender.status,final.verification.defects_remaining.length ? 'warranty_hold' : 'completed');
+    const replay = await request(path+'/warranty-checkin',citizen,{capture:capture(warranty)},[422]);
+    assert.match(replay.error,/matches earlier evidence/);
+    const held = await audit();
+    assert.equal(held.tenders[0].status,'warranty_hold');
+    assert.equal(held.tenders[0].milestones.find(m=>m.stage==='warranty_20').status,'locked');
+    console.log('PASS recompressed proof rejected. A new site capture is required to test clearance.');
+    if (!priorWarranty?.day50_citizen_photo) break workflow;
   }
   snapshot = await audit();
   const {milestones,approval_history} = snapshot.tenders[0];

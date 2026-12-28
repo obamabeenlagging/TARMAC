@@ -120,6 +120,28 @@ function postgresTransaction(client, now) {
       );
       return rows.map((row) => presentRow(table, row));
     },
+    async evidenceCandidates(sha, mean, tolerance) {
+      const { rows } = await client.query(
+        'SELECT sha256, luminance FROM evidence_fingerprints WHERE sha256 = $1 OR brightness BETWEEN $2 AND $3',
+        [sha, mean - tolerance, mean + tolerance],
+      );
+      return rows;
+    },
+    async unindexedEvidence() {
+      const { rows } = await client.query(`
+        SELECT src.* FROM (
+          SELECT id AS source_id, 'report' AS slot, image_data_url AS ref FROM reports
+          UNION ALL
+          SELECT m.id, e.slot, e.ref FROM milestones m
+          CROSS JOIN LATERAL (VALUES ('before', m.before_image_url), ('after', m.after_image_url),
+            ('warranty', m.day50_citizen_photo)) AS e(slot, ref)
+        ) src
+        WHERE src.ref ~ '^(sb:|data:image/(jpeg|png|webp);)'
+          AND NOT EXISTS (SELECT 1 FROM evidence_fingerprints f
+            WHERE f.source_id = src.source_id AND f.slot = src.slot)
+        LIMIT 8`);
+      return rows;
+    },
     async clusterPhotoSummaries() {
       const { rows } = await client.query(
         "SELECT cluster_id, COUNT(*)::integer AS photo_count, (array_agg("

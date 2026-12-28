@@ -1,3 +1,4 @@
+import { remember } from './evidenceReplay.js';
 import { requireThat } from '../utils/http.js';
 import { newRow } from '../db/ledger.js';
 import { zoneConflict } from './digOnceService.js';
@@ -109,6 +110,7 @@ export async function attachReport(tx, input, { newClusterId } = {}) {
     });
 
   const saved = await tx.insert('reports', { ...report, ...wardTags(ward), cluster_id: cluster.id });
+  if (input.fingerprint) await remember(tx, saved.id, 'report', input.fingerprint);
   return { report: saved, cluster, duplicate: false };
 }
 

@@ -50,7 +50,7 @@ The health panel reports provider status after a request exercises each integrat
 | 0:35–0:55 | On `/govt`, switch **GBA 369 Wards** to **BBMP 225 Wards**. Select **Fast-Forward +49h (SLA Escalation)**, inspect the Koramangala cluster and its Dig-Once conflict, then select **Analyze** and **Human Sign-Off: Approve & Publish Micro-Tender**. |
 | 0:55–1:15 | On `/contractor`, continue with a demo account and switch from **Namma Infra Works** to **Deccan Roadways Pvt Ltd**. Open the new tender, adjust price and duration in **Prepare bid**, then submit. Back on `/govt`, choose **Bids (60/25/15)** and **Award Tender & Release 30% Mobilization**. |
 | 1:15–1:40 | On `/contractor`, open the awarded job’s proof studio. Choose **Upload photos** and **Use job location for demo**. Attach the street-camera file first and the warranty-camera file second. Select **Verify and submit proof**, then drag the comparison. |
-| 1:40–2:00 | On `/govt`, open **Escrow & Proof**, select **Approve Proof & Release 50% Completion**, then **Jump to Day 50 (Warranty Audit)**. On `/citizen`, continue with a demo account and open the new Koramangala audit. Use a live repaired-road capture or the repaired test frame with **Use repair-site demo GPS**. Submit to show the final 20% and the contractor’s new Trust Score. |
+| 1:40–2:00 | On `/govt`, open **Escrow & Proof**, select **Approve Proof & Release 50% Completion**, then **Jump to Day 50 (Warranty Audit)**. On `/citizen`, continue with a demo account and open the new Koramangala audit. Use a fresh live capture of the repaired road for warranty clearance. Reusing the contractor test frame demonstrates replay rejection and keeps the final 20% locked. |
 
 ## Verification
 

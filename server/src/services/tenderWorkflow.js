@@ -1,3 +1,4 @@
+import { remember, requireFresh } from './evidenceReplay.js';
 import { milestoneMode, simulatedRelease } from './escrowService.js';
 import { exposeBid, verifiedJobProgress } from './biddingService.js';
 import { minimumBackgroundConfidence } from './verificationService.js';
@@ -109,6 +110,8 @@ export async function submitProof(tx, tenderId, contractorId, { before, after, v
     return { rejected: true, clusterId: site.id, verification };
   }
 
+  await remember(tx, milestone.id, 'before', before.fingerprint);
+  await remember(tx, milestone.id, 'after', after.fingerprint);
   const saved = await tx.update('milestones', milestone.id, {
     status: 'pending_approval', before_image_url: before.image_data_url, after_image_url: after.image_data_url,
     bg_match_confidence: verification.bg_match_confidence / 100,
@@ -155,6 +158,9 @@ export async function warrantyCheckIn(tx, tenderId, { capture, verification }, e
   const { tender, warranty, completion } = context;
   requireThat(!verification.spam_filtered && capture.image_data_url !== completion.after_image_url,
     422, 'Warranty check-in requires a fresh, independent capture', verification);
+  // Recheck under the workflow lock before recording evidence or authorizing escrow.
+  await requireFresh(tx, capture.fingerprint);
+  await remember(tx, warranty.id, 'warranty', capture.fingerprint);
   const captureFields = {
     day50_ready: true, day50_citizen_photo: capture.image_data_url,
     day50_citizen_id: citizen?.id, day50_citizen_name: citizen?.name,

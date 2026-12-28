@@ -31,6 +31,10 @@ const tags = {
 const street = { road_name: optional(text), neighborhood: optional(text), geocode_source: optional(text) };
 
 export const ledger = {
+  evidence_fingerprints: {
+    ...created, source_id: uuid, slot: oneOf('report', 'before', 'after', 'warranty'),
+    sha256: text, luminance: text, brightness: integer(0, 255),
+  },
   users: {
     ...created,
     name: text,

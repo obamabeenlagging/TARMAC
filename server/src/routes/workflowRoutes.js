@@ -1,3 +1,4 @@
+import { indexLegacyEvidence, requireFresh } from '../services/evidenceReplay.js';
 import { inspectNearby } from '../services/deduplicationService.js';
 import { minimumBackgroundConfidence } from '../services/verificationService.js';
 import { Router } from 'express';
@@ -49,7 +50,7 @@ export function workflowRoutes({ storage, evidenceEnv, store, auth, agnes, visio
     const location = capture.simulated ? { geocode_source: 'fallback' } : await geocoder.reverse(capture.lat, capture.lng);
     const comparison = await inspectNearby(store, capture, elevation, body.defect_type, evidenceEnv);
     const result = await submitReport(store, {
-      image_sha256: capture.hash, visual_hash: capture.visual_hash, comparison, verification,
+      fingerprint: capture.fingerprint, image_sha256: capture.hash, visual_hash: capture.visual_hash, comparison, verification,
       id, user_id: req.user.id, user_name: req.user.name, lat: capture.lat, lng: capture.lng, bearing,
       elevation_type: elevation, image_data_url: await storage.save(capture.image_data_url), watermark_hash: capture.watermark_hash,
       defect_type: body.defect_type, severity, estimated_area_m2: estimatedArea,
@@ -126,6 +127,8 @@ export function workflowRoutes({ storage, evidenceEnv, store, auth, agnes, visio
     const evidence = await vision.verifyProof(proofCapture(req, body, 'before'), proofCapture(req, body, 'after'), site);
     if (!evidence.verification.spam_filtered && !evidence.verification.fraud_alert &&
         evidence.verification.bg_match_confidence > minimumBackgroundConfidence && !evidence.verification.defects_remaining.length) {
+      // Preserve legacy proof fingerprints before a replacement overwrites its URLs.
+      await indexLegacyEvidence(store, storage);
       for (const shot of [evidence.before, evidence.after]) shot.image_data_url = await storage.save(shot.image_data_url);
     }
     const result = await mutate((tx) => submitProof(tx, id, req.user.id, evidence));
@@ -147,9 +150,11 @@ export function workflowRoutes({ storage, evidenceEnv, store, auth, agnes, visio
     if (context.duplicate) return res.json(warrantyReceipt(context.tender, context.warranty, true));
 
     const body = payload(req.body);
-    const evidence = await vision.verifyWarranty(body.capture ?? body, context.site);
-    requireThat(evidence.capture.image_data_url !== await storage.read(context.completion.after_image_url),
-      422, 'Warranty check-in requires a fresh capture');
+    const evidence = await vision.verifyWarranty(body.capture ?? body, context.site, async print => {
+      await indexLegacyEvidence(store, storage);
+      await store.transaction(tx => requireFresh(tx, print));
+    });
+    requireThat(!evidence.verification.spam_filtered, 422, 'Warranty check-in requires a usable road photo', evidence.verification);
     evidence.capture.image_data_url = await storage.save(evidence.capture.image_data_url);
     const result = await mutate((tx) => warrantyCheckIn(tx, id, evidence, escrow, req.user));
     if (!result.duplicate) {
